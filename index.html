@@ -73,7 +73,7 @@ small,.s{font-size:14px;color:var(--mut)}
 .stay.x{background:repeating-linear-gradient(135deg,var(--line) 0 7px,var(--bg) 7px 14px);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line)}
 .big{font-size:52px;font-weight:800;letter-spacing:-.03em;line-height:1.05}
 .bars{display:flex;gap:8px;align-items:flex-end;height:180px;margin-top:22px;overflow-x:auto}
-.bars button{flex:1 0 44px;max-width:120px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;padding:0;font-size:14px;font-weight:600}
+.bars button{white-space:nowrap;flex:1 0 48px;max-width:120px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;padding:0;font-size:14px;font-weight:600}
 .bars i{display:block;width:100%;min-height:4px;border-radius:10px 10px 4px 4px;background:var(--line)}
 .bars [aria-pressed=true] i{background:var(--act)}
 .hb{margin-bottom:14px}.hb i{display:block;height:12px;border-radius:6px;background:var(--c);margin-top:6px}
@@ -190,7 +190,7 @@ $('#login').addEventListener('submit', async e => {
 });
 
 // ---- ESTADO ----
-let DATA = [], META = {}, carregado = false, erroCarga = '', ultimaCarga = 0;
+let DATA = [], META = {}, HIST = [], carregado = false, erroCarga = '', ultimaCarga = 0;
 let tab = 'hoje', filtro = '', procura = '', mesSel = '', verTodas = false;
 
 // ---- HELPERS ----
@@ -237,6 +237,12 @@ const comDatas = r => r.checkin && r.checkout;
 const ativa = r => !bloqueio(r) && r.estado !== 'Cancelado' && comDatas(r) && rel(r.checkout) >= 0;
 const porChegada = (a, b) => a.checkin.localeCompare(b.checkin);
 const ativas = () => DATA.filter(ativa).sort(porChegada);
+// Para as Contas: estadias terminadas + atuais, sem repetir
+function paraContas() {
+  const atuais = DATA.filter(r => !bloqueio(r) && r.estado !== 'Cancelado' && comDatas(r));
+  const ids = new Set(atuais.map(r => String(r.id)));
+  return [...HIST.filter(r => comDatas(r) && !ids.has(String(r.id))), ...atuais].sort(porChegada);
+}
 const liquido = r => (Number(r.total) || 0) - (Number(r.comissao) || 0);
 
 // 'cobrada' | 'nao' | 'falta'. A base de dados guarda 0/1/null.
@@ -271,6 +277,7 @@ async function loadData() {
     const resp = await apiFetch('/api/reservas');
     DATA = resp.data || [];
     META = resp.meta || {};
+    HIST = resp.historico || [];
     carregado = true;
     erroCarga = '';
     ultimaCarga = Date.now();
@@ -383,7 +390,7 @@ const ECRAS = {
       </div></div><p class="s">Toca numa reserva para a abrir.${B.length ? ' O tracejado são datas bloqueadas.' : ''}</p></main>`;
   },
   contas() {
-    const A = ativas();
+    const A = paraContas();
     // Todos os meses entre o primeiro e o último, para não esconder um mês vazio
     const chaves = [];
     if (A.length) {
@@ -392,21 +399,25 @@ const ECRAS = {
       do { k = `${y}-${String(m).padStart(2, '0')}`; chaves.push(k); if (++m > 12) { m = 1; y++; } } while (k < fim);
     }
     const atual = hojeISO().slice(0, 7);
-    const cab = topo('Contas', 'Reservas de hoje em diante');
+    const cab = topo('Contas', 'Por mês de chegada');
     if (!chaves.length) return cab + '<main class="g"><p class="vazio" style="margin-top:20px">Ainda não há reservas para contar.</p></main>';
     if (!chaves.includes(mesSel)) mesSel = chaves.includes(atual) ? atual : chaves[0];
     const soma = (l, f) => l.reduce((t, r) => t + (Number(f(r)) || 0), 0);
     const doMes = k => A.filter(r => r.checkin.startsWith(k));
     const max = Math.max(1, ...chaves.map(k => soma(doMes(k), liquido)));
     const M = doMes(mesSel), mi = +mesSel.slice(5) - 1;
+    const varios = chaves[0].slice(0, 4) !== chaves[chaves.length - 1].slice(0, 4);
+    // Antes de haver histórico faltam estadias, a não ser que já tenham sido importadas
+    const desde = META.historico_desde;
+    const incompleto = desde && mesSel <= desde.slice(0, 7) && !M.some(r => r.checkout < desde);
     const bruto = soma(M, r => r.total), com = soma(M, r => r.comissao), noites = soma(M, r => r.noites);
     // Estadias a 0 € (ex.: internas) não contam para a média por noite
     const pagas = M.filter(r => Number(r.total) > 0), np = soma(pagas, r => r.noites);
     const linhas = (itens, c) => { const mx = Math.max(1, ...itens.map(i => i[1])); return itens.map(([n, v, k]) => `<div class="hb"><div class="row"><span>${esc(n)}</span><b>${eur(v)}</b></div><i style="--c:${k || c};width:${Math.max(1.5, v / mx * 100)}%"></i></div>`).join(''); };
     const canais = [...new Set(M.map(r => r.canal))].map(c => [nomeCanal(c), soma(M.filter(r => r.canal === c), liquido)]).sort((a, b) => b[1] - a[1]);
-    return cab + `<main class="g"><p class="s" style="margin-top:20px">Fica para ti depois das comissões, chegadas em ${MESES[mi]}</p><p class="big">${eur(bruto - com)}</p>
-      ${mesSel === atual ? '<p class="s">Não inclui estadias que já terminaram.</p>' : ''}
-      <div class="bars">${chaves.map(k => `<button data-mes="${k}" aria-pressed="${k === mesSel}" aria-label="${MESES[+k.slice(5) - 1]}, ${eur(soma(doMes(k), liquido))}"><i style="height:${soma(doMes(k), liquido) / max * 76}%"></i>${MES[+k.slice(5) - 1]}</button>`).join('')}</div>
+    return cab + `<main class="g"><p class="s" style="margin-top:20px">Fica para ti depois das comissões, chegadas em ${MESES[mi]}${varios ? ' de ' + mesSel.slice(0, 4) : ''}</p><p class="big">${eur(bruto - com)}</p>
+      ${incompleto ? `<p class="s">Podem faltar estadias que terminaram antes de ${curta(desde)}. Para as juntar, importa o Excel desses meses em «Mais opções».</p>` : ''}
+      <div class="bars">${chaves.map(k => `<button data-mes="${k}" aria-pressed="${k === mesSel}" aria-label="${MESES[+k.slice(5) - 1]}, ${eur(soma(doMes(k), liquido))}"><i style="height:${soma(doMes(k), liquido) / max * 76}%"></i>${MES[+k.slice(5) - 1]}${varios && (k.endsWith('-01') || k === chaves[0]) ? ' ' + k.slice(2, 4) : ''}</button>`).join('')}</div>
       <div class="facts"><div><small>Valor das reservas</small><b>${eur(bruto)}</b></div><div><small>Comissões</small><b>${eur(com)}</b></div>
       <div><small>Noites</small><b>${noites}</b></div><div><small>Média por noite</small><b>${np ? eur(bruto / np) : 'Sem valor'}</b></div></div>
       <div class="duo"><section><h2>Por alojamento</h2>${linhas(alojamentos().map(al => [nomeAl(al), soma(M.filter(r => r.alojamento === al), liquido), `var(--a${cor(al)})`]))}</section>
@@ -442,6 +453,10 @@ function desenhar() {
     $('#procura').value = procura;
     $('#procura').addEventListener('input', e => { procura = e.target.value; desenharLista(); });
     desenharLista();
+  }
+  if (tab === 'contas' && $('.bars')) {
+    const b = $('.bars'), m = $('.bars [aria-pressed=true]');
+    b.scrollLeft = m.offsetLeft - b.offsetLeft - b.clientWidth / 2 + m.offsetWidth / 2;
   }
   if (tab === 'calendario') irPara(+$('[data-ir]').dataset.ir);
 }
@@ -519,7 +534,7 @@ function abrirMais() {
   const txt = at ? `${origem}, ${at.toLocaleString('pt-PT', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}` : 'Ainda sem importações';
   $('#dlgBody').innerHTML = `<div class="row"><h1>Mais</h1><button class="btn q" data-fechar>Fechar</button></div>
     <div class="set" style="margin-top:14px"><span><b>Última importação</b><br><span class="s">${txt}</span></span><button class="btn" data-atualizar>Atualizar</button></div>
-    <button class="set" data-importar><span><b>Importar Excel</b><br><span class="s">Ficheiro exportado da Talkguest</span></span></button>
+    <button class="set" data-importar><span><b>Importar Excel</b><br><span class="s">Da Talkguest. Meses passados também contam para as Contas</span></span></button>
     <button class="set" data-sair><b>Sair</b></button>`;
   detalheId = null;
   $('#dlg').showModal();
@@ -587,9 +602,11 @@ $('#fileInput').addEventListener('change', async function () {
     // Importar substitui tudo: um ficheiro errado não pode apagar as reservas
     if (!n) throw new Error('o ficheiro não tem reservas da Talkguest. Não alterei nada.');
     showToast('A guardar…', true);
-    await apiFetch('/api/reservas/import', { method: 'POST', body: JSON.stringify({ reservas: linhas }) });
+    const res = await apiFetch('/api/reservas/import', { method: 'POST', body: JSON.stringify({ reservas: linhas }) });
     await loadData();
-    showToast(pl(n, 'reserva importada', 'reservas importadas'));
+    const h = res.historico || 0, passadas = pl(h, 'estadia passada', 'estadias passadas');
+    showToast(res.count === null ? `${passadas} nas Contas. As reservas atuais não mudaram.`
+      : pl(n - h, 'reserva importada', 'reservas importadas') + (h ? ` e ${passadas}` : ''));
   } catch (err) {
     showToast('Não importei: ' + err.message);
   }
