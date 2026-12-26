@@ -1,10 +1,29 @@
 # Frontend
 
-`index.html` é a app toda num ficheiro: HTML, CSS e JS inline, mais Chart.js e
-SheetJS por CDN. Não há build. Commit para `main` = publicado.
+`index.html` é a app toda num ficheiro: HTML, CSS e JS inline, mais SheetJS por
+CDN. Não há build. Commit para `main` = publicado.
 
 Está pensada para telemóvel e instalada como app (PWA). Usada pelo Pedro e
-pela mãe.
+pela mãe. Segue o modo claro/escuro do aparelho.
+
+## Ecrãs (redesenhados em dezembro de 2026, aprovados pelo Pedro)
+
+- **Hoje** — chegadas, saídas, estado de cada alojamento, e «Por tratar»: hora,
+  documentos e caução em falta de quem está em casa ou chega em 7 dias.
+- **Reservas** — lista **seguida**, por data de chegada, com o **cartão todo na
+  cor do alojamento**. Foi pedido assim: não dividir por fases nem usar pontos.
+- **Calendário** — dias em linha, com os bloqueios de datas a tracejado.
+- **Contas** — por mês de chegada. O bot só exporta check-outs de hoje em
+  diante e a importação substitui tudo, por isso **não há meses passados** e o
+  mês corrente não inclui estadias terminadas.
+
+Cada ecrã é uma função em `ECRAS` que devolve HTML; os cliques passam por um
+único `document.addEventListener('click')` com atributos `data-*`. Tudo o que
+vem de fora passa por `esc()`. `guardar()` envia só o campo alterado e repõe o
+valor se o servidor falhar.
+
+Não há notificações push na app: o registo existia, mas nunca houve quem as
+enviasse. O endpoint e o `sw.js` continuam prontos para quando houver.
 
 ## Service worker (`sw.js`) — ler antes de mexer
 
@@ -52,5 +71,6 @@ SheetJS. O mapeamento de colunas é um espelho do que está em
 `processar_excel()` no `talkguest_import.py` — **mudar um implica mudar o
 outro**.
 
-A barra de proveniência (`renderImportInfo()`) mostra se a última importação
-foi automática ou manual, e quando.
+Está em «Mais opções» (⋯), onde também se vê se a última importação foi
+automática ou manual, e quando. Um ficheiro sem reservas é recusado, porque
+importar substitui tudo.

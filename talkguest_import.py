@@ -633,7 +633,7 @@ def processar_excel(ficheiro):
         return row[i] if (i is not None and i < len(row)) else None
 
     reservas = []
-    ignorados_bloqueio = 0
+    bloqueios = 0
     contagem = {}
     for row in linhas[1:]:
         id_r    = str(cel(row, "Reserva") or "").strip()
@@ -645,12 +645,13 @@ def processar_excel(ficheiro):
             chave = (estado, canal, bool(hospede))
             contagem[chave] = contagem.get(chave, 0) + 1
 
-        # Só os bloqueios de datas ficam de fora. O canal "Interno" também traz
-        # reservas a sério (feitas à mão na Talkguest), que têm de entrar.
+        # Os bloqueios de datas seguem sem hóspede, só para o calendário da app.
+        # O canal "Interno" também traz reservas a sério (feitas à mão na
+        # Talkguest), por isso o que distingue um bloqueio é o estado.
         if estado == "Indisponivel":
-            ignorados_bloqueio += 1
-            continue
-        if not id_r or not hospede:
+            bloqueios += 1
+            id_r = id_r or f"bloqueio-{tg_aloj(cel(row, 'Alojamento'))}-{tg_data(cel(row, 'Checkin'))}"
+        elif not id_r or not hospede:
             continue
 
         total    = tg_num(cel(row, "Valor Reserva"))
@@ -690,7 +691,7 @@ def processar_excel(ficheiro):
             "estado_aima":       "",
         })
 
-    log(f"{len(reservas)} reservas válidas ({ignorados_bloqueio} bloqueios de datas ignorados).")
+    log(f"{len(reservas) - bloqueios} reservas válidas e {bloqueios} bloqueios de datas.")
     # Só contagens: os logs do GitHub Actions são públicos neste repositório,
     # por isso nunca escrever aqui nomes, datas ou valores de reservas.
     for (est, can, com_nome), n in sorted(contagem.items()):
@@ -699,9 +700,9 @@ def processar_excel(ficheiro):
 
 # ── Importar via API (Cloudflare Worker) ──────────────────────────────────────
 def importar_worker(reservas):
-    if not reservas:
+    if not any(r["estado"] != "Indisponivel" for r in reservas):
         raise Exception("Sem reservas para importar — abortado para não apagar dados.")
-    log(f"A enviar {len(reservas)} reservas para a API...")
+    log(f"A enviar {len(reservas)} linhas para a API...")
     resp = requests.post(
         API_URL.rstrip("/") + "/api/bot/import",
         headers={"Authorization": f"Bearer {BOT_SECRET}", "Content-Type": "application/json"},
@@ -710,7 +711,7 @@ def importar_worker(reservas):
     )
     resp.raise_for_status()
     body = resp.json()
-    log(f"✅ Importação concluída! {body.get('count', len(reservas))} reservas guardadas.")
+    log(f"✅ Importação concluída! {body.get('count', len(reservas))} linhas guardadas.")
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 def main():
