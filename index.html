@@ -155,6 +155,7 @@
   .badge.cancelado { background: rgba(249,79,108,0.12); color: var(--red); }
   .badge.booking { background: rgba(0,113,194,0.2); color: #4da6ff; }
   .badge.airbnb { background: rgba(255,90,95,0.15); color: #ff7a7e; }
+  .badge.interno { background: rgba(183,156,255,0.15); color: #b79cff; }
   .badge.pago { background: rgba(79,218,140,0.12); color: var(--green); }
   .badge.pendente { background: rgba(249,217,79,0.12); color: var(--yellow); }
   .badge.na { background: transparent; color: var(--muted); }
@@ -417,6 +418,7 @@
         <option value="Cancelado">Cancelados</option>
         <option value="Booking">Booking</option>
         <option value="AirBnB">Airbnb</option>
+        <option value="Interno">Internas</option>
       </select>
     </div>
     <div class="card"><div class="table-wrap"><table><thead><tr>
@@ -574,7 +576,13 @@ function estadoBadge(e) {
   const m = {'Confirmado':'confirmado','Check-in':'checkin','Cancelado':'cancelado'};
   return `<span class="badge ${m[e]||''}">${e==='Check-in'?'✓ Check-in':e}</span>`;
 }
-function canalBadge(c) { return `<span class="badge ${(c||'').toLowerCase()}">${c}</span>`; }
+function canalBadge(c) { return `<span class="badge ${(c||'').toLowerCase()}">${c==='Interno'?'Interna':c}</span>`; }
+// Média por noite: estadias a €0 (ex.: reservas internas) não contam para a média
+function mediaNoite(rs) {
+  const pagas = rs.filter(r => Number(r.total) > 0);
+  const n = pagas.reduce((s,r) => s + Number(r.noites||0), 0);
+  return n > 0 ? eur(pagas.reduce((s,r) => s + Number(r.total), 0) / n) : '';
+}
 function pagBadge(p) {
   if(!p) return '';
   const m = {'Pago':'pago','Pendente':'pendente','N/A':'na'};
@@ -673,7 +681,7 @@ document.getElementById('fileInput').addEventListener('change', async function(e
           fatura: '',
           estado_aima: '',
         };
-      }).filter(r => r.id && r.hospede && r.estado !== 'Indisponivel' && r.canal !== 'Interno');
+      }).filter(r => r.id && r.hospede && r.estado !== 'Indisponivel'); // só exclui bloqueios; canal 'Interno' com hóspede é reserva a sério
 
       showToast('A guardar na base de dados...', 80);
 
@@ -793,7 +801,7 @@ function renderOverview() {
       <div class="kpi blue"><div class="kpi-label">Receita Total</div><div class="kpi-value">${eur(totalRec)}</div><div class="kpi-sub">${ativas.length} reservas ativas</div></div>
       <div class="kpi green"><div class="kpi-label">Receita Líquida</div><div class="kpi-value">${eur(totalRec-totalCom)}</div><div class="kpi-sub">após comissões</div></div>
       <div class="kpi orange"><div class="kpi-label">Comissões</div><div class="kpi-value">${eur(totalCom)}</div><div class="kpi-sub">Booking + Airbnb</div></div>
-      <div class="kpi yellow"><div class="kpi-label">Noites Vendidas</div><div class="kpi-value">${totalNoites}</div><div class="kpi-sub">${totalNoites>0?eur(totalRec/totalNoites)+'/noite':''}</div></div>
+      <div class="kpi yellow"><div class="kpi-label">Noites Vendidas</div><div class="kpi-value">${totalNoites}</div><div class="kpi-sub">${mediaNoite(ativas)?mediaNoite(ativas)+'/noite':''}</div></div>
       <div class="kpi red"><div class="kpi-label">Cancelamentos</div><div class="kpi-value">${canceladas}</div><div class="kpi-sub">${DATA.length>0?(canceladas/DATA.length*100).toFixed(0)+'% do total':''}</div></div>
     </div>
     <div class="charts-grid">
@@ -818,10 +826,10 @@ function buildCharts(ativas) {
     options:{ responsive:true, plugins:{legend:{display:false}}, scales:{ x:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#6b7280'}}, y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'#6b7280',callback:v=>'€'+v}} } }
   });
 
-  const bk = ativas.filter(r=>r.canal==='Booking').length, ab = ativas.filter(r=>r.canal==='AirBnB').length;
+  const bk = ativas.filter(r=>r.canal==='Booking').length, ab = ativas.filter(r=>r.canal==='AirBnB').length, it = ativas.filter(r=>r.canal==='Interno').length;
   destroyChart('canal');
   charts.canal = new Chart(document.getElementById('chartCanal'), {
-    type:'doughnut', data:{ labels:['Booking','Airbnb'], datasets:[{data:[bk,ab], backgroundColor:['#4da6ff','#ff7a7e'], borderWidth:0, hoverOffset:6}] },
+    type:'doughnut', data:{ labels:['Booking','Airbnb',...(it?['Interna']:[])], datasets:[{data:[bk,ab,...(it?[it]:[])], backgroundColor:['#4da6ff','#ff7a7e','#b79cff'], borderWidth:0, hoverOffset:6}] },
     options:{ responsive:true, plugins:{legend:{position:'bottom',labels:{color:'#6b7280',padding:14,font:{family:'DM Mono'}}}} }
   });
 
@@ -1035,7 +1043,7 @@ function renderReceitas() {
     <div class="kpi green"><div class="kpi-label">Receita Líquida</div><div class="kpi-value">${eur(totalRec-totalCom)}</div></div>
     <div class="kpi red"><div class="kpi-label">Comissões</div><div class="kpi-value">${eur(totalCom)}</div></div>
     <div class="kpi yellow"><div class="kpi-label">TMT</div><div class="kpi-value">${eur(totalTmt)}</div></div>
-    <div class="kpi orange"><div class="kpi-label">Média/Noite</div><div class="kpi-value">${totalNoites>0?eur(totalRec/totalNoites):'—'}</div></div>`;
+    <div class="kpi orange"><div class="kpi-label">Média/Noite</div><div class="kpi-value">${mediaNoite(ativas)||'—'}</div></div>`;
 
   const months = getMonthRange();
   const liq = months.map(m=>ativas.filter(r=>(r.checkin||'').startsWith(m.key)).reduce((s,r)=>s+Number(r.total||0)-Number(r.comissao||0),0));

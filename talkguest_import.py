@@ -645,7 +645,9 @@ def processar_excel(ficheiro):
             chave = (estado, canal, bool(hospede))
             contagem[chave] = contagem.get(chave, 0) + 1
 
-        if estado == "Indisponivel" or canal == "Interno":
+        # Só os bloqueios de datas ficam de fora. O canal "Interno" também traz
+        # reservas a sério (feitas à mão na Talkguest), que têm de entrar.
+        if estado == "Indisponivel":
             ignorados_bloqueio += 1
             continue
         if not id_r or not hospede:
@@ -688,7 +690,7 @@ def processar_excel(ficheiro):
             "estado_aima":       "",
         })
 
-    log(f"{len(reservas)} reservas válidas ({ignorados_bloqueio} bloqueios internos ignorados).")
+    log(f"{len(reservas)} reservas válidas ({ignorados_bloqueio} bloqueios de datas ignorados).")
     # Só contagens: os logs do GitHub Actions são públicos neste repositório,
     # por isso nunca escrever aqui nomes, datas ou valores de reservas.
     for (est, can, com_nome), n in sorted(contagem.items()):

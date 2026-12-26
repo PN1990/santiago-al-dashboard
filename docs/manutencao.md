@@ -28,6 +28,10 @@ mostrar o dashboard.
 
 Ao mexer nesse passo, **nunca** voltar a `/tmp/tg_*.png` nem a `if: always()`.
 
+**Os logs das corridas também são públicos.** Até 26 de dezembro de 2026 o bot
+escrevia lá 3 reservas de exemplo, com nome, alojamento e datas. Agora só
+escreve contagens por estado e canal: nunca pôr dados de hóspedes num `log()`.
+
 Duas coisas que são tratadas fora do repositório:
 
 - **Apagar os artifacts já publicados.** A correção ao workflow só protege o
