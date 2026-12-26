@@ -13,9 +13,10 @@ pela mãe. Segue o modo claro/escuro do aparelho.
 - **Reservas** — lista **seguida**, por data de chegada, com o **cartão todo na
   cor do alojamento**. Foi pedido assim: não dividir por fases nem usar pontos.
 - **Calendário** — dias em linha, com os bloqueios de datas a tracejado.
-- **Contas** — por mês de chegada. O bot só exporta check-outs de hoje em
-  diante e a importação substitui tudo, por isso **não há meses passados** e o
-  mês corrente não inclui estadias terminadas.
+- **Contas** — por mês de chegada, com as estadias atuais (`reservas`) mais as
+  terminadas (`historico`, ver `docs/arquitetura.md`). O histórico automático
+  começou em dezembro de 2026; os meses anteriores só existem se o Pedro
+  importar o Excel deles.
 
 Cada ecrã é uma função em `ECRAS` que devolve HTML; os cliques passam por um
 único `document.addEventListener('click')` com atributos `data-*`. Tudo o que

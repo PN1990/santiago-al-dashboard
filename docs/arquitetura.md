@@ -61,7 +61,13 @@ SHA-256, validade 30 dias).
 ### Tabelas D1
 
 - **`reservas`** — uma linha por reserva, `id` = id da Talkguest.
-- **`meta`** — chave/valor com o registo da última importação.
+- **`historico`** — estadias terminadas, para as Contas. O bot só exporta
+  check-outs de hoje em diante e a importação substitui tudo, por isso
+  `replaceReservas()` copia para aqui o que já terminou. **Sem nomes, contactos
+  nem notas**, de propósito. Um Excel só com meses passados acrescenta aqui e
+  não toca em `reservas`.
+- **`meta`** — chave/valor com o registo da última importação e
+  `historico_desde` (dia em que o histórico automático começou).
 - **`siba_hospedes`** — dados de documentos, **temporários**: cada linha tem
   `expira_em` e é apagada ao fim de 5 dias (`limparSibaExpirados()`). É
   intencional: os dados têm de ser enviados ao SIBA nos primeiros 3 dias da

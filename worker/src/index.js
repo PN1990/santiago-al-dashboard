@@ -101,7 +101,60 @@ function toDbBool(v) {
   return v ? 1 : 0;
 }
 
-async function replaceReservas(db, incoming) {
+// ── Histórico ────────────────────────────────────────────────────────────────
+// A Talkguest só exporta check-outs de hoje em diante e cada importação
+// substitui tudo, por isso as estadias terminadas passam para aqui antes de
+// saírem de `reservas`. Só o necessário para as Contas: nunca guardar nomes,
+// contactos nem notas de hóspedes.
+const HIST_COLS = ['id', 'alojamento', 'canal', 'checkin', 'checkout', 'noites', 'total', 'comissao'];
+const HIST_FORA = ['Cancelado', 'Indisponivel'];
+const HIST_CONFLITO = `ON CONFLICT(id) DO UPDATE SET ${HIST_COLS.slice(1).map((c) => `${c} = excluded.${c}`).join(', ')}`;
+
+async function garantirHistorico(db) {
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS historico (id TEXT PRIMARY KEY, alojamento TEXT, canal TEXT,
+      checkin TEXT, checkout TEXT, noites INTEGER, total REAL, comissao REAL)`),
+    db.prepare('CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT)'),
+    // Desde quando há registo automático (a app avisa nos meses incompletos)
+    db.prepare("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('historico_desde', ?)")
+      .bind(new Date().toISOString().slice(0, 10)),
+  ]);
+}
+
+async function lerHistorico(db) {
+  try {
+    return (await db.prepare(`SELECT ${HIST_COLS.join(', ')} FROM historico ORDER BY checkin`).all()).results;
+  } catch {
+    return []; // tabela ainda não existe (antes da 1ª importação após deploy)
+  }
+}
+
+// Devolve { count, historico }: linhas atuais gravadas (null se o ficheiro só
+// tinha estadias passadas) e estadias passadas que vinham no ficheiro.
+async function replaceReservas(db, recebidas) {
+  await garantirHistorico(db);
+  const hoje = new Date().toISOString().slice(0, 10);
+  const terminou = (r) => Boolean(r.checkout) && r.checkout < hoje;
+  const passadas = recebidas.filter((r) => r.id && terminou(r) && !HIST_FORA.includes(r.estado));
+  const incoming = recebidas.filter((r) => !terminou(r));
+
+  const guardarHist = db.prepare(
+    `INSERT INTO historico (${HIST_COLS.join(', ')}) VALUES (${HIST_COLS.map(() => '?').join(', ')}) ${HIST_CONFLITO}`);
+  const arquivo = [
+    db.prepare(`INSERT INTO historico (${HIST_COLS.join(', ')})
+      SELECT ${HIST_COLS.join(', ')} FROM reservas
+       WHERE checkout < ? AND estado NOT IN (${HIST_FORA.map(() => '?').join(', ')}) ${HIST_CONFLITO}`)
+      .bind(hoje, ...HIST_FORA),
+    ...passadas.map((r) => guardarHist.bind(...HIST_COLS.map((c) => r[c] ?? null))),
+  ];
+
+  // Um Excel só com meses passados acrescenta ao histórico e não toca nas
+  // reservas atuais (nem nas horas, cauções e notas escritas à mão).
+  if (passadas.length && !incoming.some((r) => r.estado !== 'Indisponivel')) {
+    await db.batch(arquivo);
+    return { count: null, historico: passadas.length };
+  }
+
   // 1. Snapshot manual fields of existing rows
   const existing = await db.prepare(`SELECT id, ${MANUAL_FIELDS.join(', ')} FROM reservas`).all();
   const manuais = {};
@@ -129,7 +182,7 @@ async function replaceReservas(db, incoming) {
   });
 
   // 3. Replace all rows atomically
-  const stmts = [db.prepare('DELETE FROM reservas')];
+  const stmts = [...arquivo, db.prepare('DELETE FROM reservas')];
   const cols = [...RESERVA_IMPORT_FIELDS, 'hora_checkin_manual', 'hora_checkout_manual',
     'caucao_necessaria', 'caucao_cobrada', 'caucao_valor', 'pessoas_extra',
     'custo_pessoa_extra', 'notas_internas', 'dados_pessoais_ok'];
@@ -139,7 +192,7 @@ async function replaceReservas(db, incoming) {
     stmts.push(db.prepare(insertSql).bind(...cols.map((c) => r[c] ?? null)));
   }
   await db.batch(stmts);
-  return merged.length;
+  return { count: merged.length, historico: passadas.length };
 }
 
 // Regista quem/quando fez a última importação (origem 'bot' ou 'manual').
@@ -296,7 +349,7 @@ export default {
         if (!body || !Array.isArray(body.reservas)) {
           return json({ error: 'Payload inválido' }, 400);
         }
-        const count = await replaceReservas(env.DB, body.reservas);
+        const { count } = await replaceReservas(env.DB, body.reservas);
         try { await registarImport(env.DB, 'bot', count); } catch (e) { /* não falhar o import */ }
         return json({ ok: true, count });
       }
@@ -340,8 +393,8 @@ export default {
 
       if (pathname === '/api/reservas' && request.method === 'GET') {
         const { results } = await env.DB.prepare('SELECT * FROM reservas ORDER BY checkin').all();
-        const meta = await lerMeta(env.DB);
-        return json({ data: results, meta });
+        const [meta, historico] = await Promise.all([lerMeta(env.DB), lerHistorico(env.DB)]);
+        return json({ data: results, meta, historico });
       }
 
       if (pathname === '/api/reservas/import' && request.method === 'POST') {
@@ -349,9 +402,11 @@ export default {
         if (!body || !Array.isArray(body.reservas)) {
           return json({ error: 'Payload inválido' }, 400);
         }
-        const count = await replaceReservas(env.DB, body.reservas);
-        try { await registarImport(env.DB, 'manual', count); } catch (e) { /* não falhar o import */ }
-        return json({ ok: true, count });
+        const { count, historico } = await replaceReservas(env.DB, body.reservas);
+        if (count !== null) {
+          try { await registarImport(env.DB, 'manual', count); } catch (e) { /* não falhar o import */ }
+        }
+        return json({ ok: true, count, historico });
       }
 
       // ---- SIBA: dados de identificação (temporários) ----
