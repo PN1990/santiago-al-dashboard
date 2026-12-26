@@ -634,11 +634,16 @@ def processar_excel(ficheiro):
 
     reservas = []
     ignorados_bloqueio = 0
+    contagem = {}
     for row in linhas[1:]:
         id_r    = str(cel(row, "Reserva") or "").strip()
         hospede = str(cel(row, "Hóspede") or "").strip()
         estado  = tg_estado(cel(row, "Estado"))
         canal   = tg_canal(cel(row, "Canal"))
+
+        if estado or canal or id_r:
+            chave = (estado, canal, bool(hospede))
+            contagem[chave] = contagem.get(chave, 0) + 1
 
         if estado == "Indisponivel" or canal == "Interno":
             ignorados_bloqueio += 1
@@ -684,8 +689,10 @@ def processar_excel(ficheiro):
         })
 
     log(f"{len(reservas)} reservas válidas ({ignorados_bloqueio} bloqueios internos ignorados).")
-    for r in reservas[:3]:
-        log(f"  ex: {r['id']} | {r['hospede']} | {r['alojamento']} | {r['canal']} | {r['checkin']}→{r['checkout']} | {r['total']}€")
+    # Só contagens: os logs do GitHub Actions são públicos neste repositório,
+    # por isso nunca escrever aqui nomes, datas ou valores de reservas.
+    for (est, can, com_nome), n in sorted(contagem.items()):
+        log(f"  {n}x estado={est!r} canal={can!r} hóspede={'sim' if com_nome else 'não'}")
     return reservas
 
 # ── Importar via API (Cloudflare Worker) ──────────────────────────────────────
