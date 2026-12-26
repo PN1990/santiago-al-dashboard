@@ -26,6 +26,13 @@ valor se o servidor falhar.
 Não há notificações push na app: o registo existia, mas nunca houve quem as
 enviasse. O endpoint e o `sw.js` continuam prontos para quando houver.
 
+## Ícone
+
+`icon.png` (512, também usado nas notificações), `apple-touch-icon.png` (180,
+iPhone e login) e `favicon.png` (64). É o logótipo PNStays redesenhado a branco
+com o telhado em coral. O iPhone só troca o ícone apagando a app do ecrã
+principal e voltando a adicioná-la.
+
 ## Service worker (`sw.js`) — ler antes de mexer
 
 Estratégia: **network-first só na navegação** (o documento HTML). Tudo o
