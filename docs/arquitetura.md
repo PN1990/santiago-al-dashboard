@@ -96,7 +96,8 @@ Feitas na importação, para a app ter nomes consistentes:
 - `Booking.com` → `Booking`
 - `Airbnb` → `AirBnB`
 - as duas colunas de crianças do Excel são somadas numa só
-- linhas com estado `Indisponivel` são ignoradas (bloqueios de datas, sem hóspede)
+- linhas com estado `Indisponivel` são bloqueios de datas: entram sem hóspede, só
+  para o calendário, e a app não as conta como reservas
 - o canal `Interno` **entra**: são reservas feitas à mão na Talkguest. Até
   dezembro de 2026 eram excluídas por engano. Estadias a €0 não contam para a
   média por noite
